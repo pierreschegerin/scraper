@@ -1,0 +1,53 @@
+name: Surveillance CertiDeal
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: certideal-monitor-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Installer les dépendances
+        run: python -m pip install -r requirements.txt
+
+      - name: Vérifier les prix
+        id: monitor
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MAX_PRICE: ${{ vars.MAX_PRICE || '560.0' }}
+          # Le préfixe préserve une valeur vide si la variable existe. Python retire les espaces.
+          TARGET_CONDITION: ${{ contains(toJSON(vars), '"TARGET_CONDITION":') && format(' {0}', vars.TARGET_CONDITION) || 'Parfait état' }}
+          TARGET_STORAGE: ${{ contains(toJSON(vars), '"TARGET_STORAGE":') && format(' {0}', vars.TARGET_STORAGE) || '128' }}
+        run: python scraper.py
+
+      - name: Enregistrer l’historique
+        if: ${{ !cancelled() && (steps.monitor.outcome == 'success' || steps.monitor.outcome == 'failure') }}
+        run: |
+          if git diff --quiet state.json; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- state.json
+          git commit -m 'Mettre à jour le suivi CertiDeal'
+          git pull --rebase
+          git push
