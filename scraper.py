@@ -30,6 +30,7 @@ TIMEOUT = 15
 CONDITIONS = {name.casefold(): name for name in (
     "Correct", "Très bon état", "Parfait état", "Premium"
 )}
+DEFAULT_PRICE_RULES = '{"Parfait état": 560.0, "Très bon état": 510.0}'
 STORAGES = {"128": "128 Go", "256": "256 Go", "512": "512 Go", "1": "1 To"}
 TITLE = re.compile(r"(iPhone 15 Pro)\s+((?:128|256|512)\s+Go|1\s+To)\s+(.+)", re.I)
 EURO_AMOUNT = re.compile(r"([0-9]{1,3}(?:[ .\u00a0\u202f][0-9]{3})+|[0-9]+)(?:[,.]([0-9]{2}))?\s*€")
@@ -38,6 +39,10 @@ PRICE_EXCLUSIONS = "s, del, strike, .strike-price, .old-price, .retail-price, .p
 
 class MonitorError(Exception):
     """Erreur à afficher sans trace technique ni secret."""
+
+
+def normalize_condition(condition: str) -> str:
+    return " ".join(condition.split()).casefold()
 
 
 @dataclass(frozen=True)
@@ -56,35 +61,35 @@ class Offer:
 
 @dataclass(frozen=True)
 class Filters:
-    max_price: Decimal
-    condition: str
+    price_rules: dict[str, Decimal]
     storage: str
 
     @classmethod
     def from_env(cls) -> "Filters":
-        raw_price = os.getenv("MAX_PRICE", "560.0").strip().replace(",", ".")
+        raw_rules = os.getenv("PRICE_RULES", "").strip() or DEFAULT_PRICE_RULES
         try:
-            max_price = Decimal(raw_price)
-            if not max_price.is_finite() or max_price < 0:
-                raise InvalidOperation
-        except InvalidOperation:
-            raise MonitorError("MAX_PRICE doit être un nombre positif ou nul.") from None
-
-        condition = " ".join(os.getenv("TARGET_CONDITION", "Parfait état").split()).casefold()
-        if condition and condition not in CONDITIONS:
-            raise MonitorError("TARGET_CONDITION doit correspondre à un état CertiDeal ou être vide.")
+            rules = json.loads(raw_rules, parse_int=Decimal, parse_float=Decimal)
+        except (ValueError, InvalidOperation):
+            raise MonitorError("PRICE_RULES contient du JSON invalide.") from None
+        if not isinstance(rules, dict) or any(
+            not isinstance(price, Decimal) or not price.is_finite() or price < 0
+            for price in rules.values()
+        ):
+            raise MonitorError("PRICE_RULES doit associer chaque état à un prix numérique positif ou nul.")
+        price_rules = {normalize_condition(condition): price for condition, price in rules.items()}
 
         storage = "".join(os.getenv("TARGET_STORAGE", "128").split()).casefold()
         storage_by_value = {**STORAGES, **{v.replace(" ", "").casefold(): v for v in STORAGES.values()}}
         if storage and storage not in storage_by_value:
             raise MonitorError("TARGET_STORAGE doit correspondre à 128 Go, 256 Go, 512 Go, 1 To ou être vide.")
 
-        return cls(max_price, CONDITIONS.get(condition, ""), storage_by_value.get(storage, ""))
+        return cls(price_rules, storage_by_value.get(storage, ""))
 
     def matches(self, offer: Offer) -> bool:
+        ceiling = self.price_rules.get(normalize_condition(offer.condition))
         return (
-            offer.price <= self.max_price
-            and (not self.condition or offer.condition == self.condition)
+            ceiling is not None
+            and offer.price <= ceiling
             and (not self.storage or offer.storage == self.storage)
         )
 
@@ -120,7 +125,7 @@ def parse_offers(page: BeautifulSoup) -> dict[str, Offer]:
         title = " ".join(title_tag.stripped_strings) if title_tag else ""
         title_parts = TITLE.fullmatch(title)
         condition_text = " ".join(condition_tag.stripped_strings) if condition_tag else ""
-        condition = CONDITIONS.get(" ".join(condition_text.split()).casefold().lstrip("⭐★ "))
+        condition = CONDITIONS.get(normalize_condition(condition_text).lstrip("⭐★ "))
         url = urlsplit(urljoin(CATALOGUE_URL, link["href"])) if link else None
         price = current_price(card)
 

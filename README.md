@@ -18,15 +18,14 @@ Pour envoyer des alertes en local, exportez `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CH
 
 | Variable | Valeur par défaut | Utilisation |
 | --- | --- | --- |
-| `MAX_PRICE` | `560.0` | Prix maximal en euros, seuil inclus. |
-| `TARGET_CONDITION` | `Parfait état` | `Correct`, `Très bon état`, `Parfait état` ou `Premium`. Une chaîne vide accepte tous les états. |
+| `PRICE_RULES` | `{"Parfait état": 560.0, "Très bon état": 510.0}` | Objet JSON qui associe chaque état accepté à son plafond en euros, seuil inclus. Une valeur vide utilise les plafonds par défaut. |
 | `TARGET_STORAGE` | `128` | `128`, `256`, `512` ou `1 To`. Une chaîne vide accepte toutes les capacités. |
 
-Par exemple, `TARGET_CONDITION='' TARGET_STORAGE='' python scraper.py --debug` simule les alertes pour tous les états et toutes les capacités dans le budget.
+`PRICE_RULES='{"Parfait état": 560, "Très bon état": 510}' TARGET_STORAGE='' python scraper.py --debug` simule les alertes pour ces deux états, toutes capacités confondues.
 
 ## Configurer GitHub Actions
 
 1. Créez un bot avec [@BotFather](https://t.me/BotFather) et ouvrez la conversation cible. Dans une conversation privée, envoyez `/start` au bot. Récupérez le `chat.id` de la conversation avec la méthode [getUpdates de l’API Telegram](https://core.telegram.org/bots/api#getupdates) après avoir envoyé un message au bot.
-2. Dans **Settings → Secrets and variables → Actions → Secrets**, créez `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`. Dans **Variables**, vous pouvez définir `MAX_PRICE`, `TARGET_CONDITION` et `TARGET_STORAGE`. Une variable GitHub absente utilise la valeur par défaut du tableau.
+2. Dans **Settings → Secrets and variables → Actions → Secrets**, créez `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`. Dans **Variables**, vous pouvez définir `PRICE_RULES` et `TARGET_STORAGE`. Saisissez l’objet JSON de `PRICE_RULES` directement. Une variable GitHub absente utilise la valeur par défaut du tableau.
 3. Poussez les fichiers sur la branche par défaut, puis lancez **Actions → Surveillance CertiDeal → Run workflow** sur cette branche. Le workflow est planifié toutes les 10 minutes. GitHub peut retarder un déclenchement. [Documentation GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 4. Le workflow commit et pousse `state.json` quand il a changé. La branche doit autoriser les pushes du jeton `GITHUB_TOKEN` utilisé par le workflow.

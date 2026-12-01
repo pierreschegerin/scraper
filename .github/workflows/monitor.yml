@@ -33,9 +33,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          MAX_PRICE: ${{ vars.MAX_PRICE || '560.0' }}
+          PRICE_RULES: ${{ vars.PRICE_RULES }}
           # Le préfixe préserve une valeur vide si la variable existe. Python retire les espaces.
-          TARGET_CONDITION: ${{ contains(toJSON(vars), '"TARGET_CONDITION":') && format(' {0}', vars.TARGET_CONDITION) || 'Parfait état' }}
           TARGET_STORAGE: ${{ contains(toJSON(vars), '"TARGET_STORAGE":') && format(' {0}', vars.TARGET_STORAGE) || '128' }}
         run: python scraper.py
 
